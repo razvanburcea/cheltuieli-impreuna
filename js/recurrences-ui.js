@@ -160,7 +160,7 @@ export function createRecurrenceView({ context, refresh, notify }) {
   }
 
   async function post(key) {
-    const i=findItem(key), d=drafts[key]; if(!i||!d) return;
+    const i=findItem(key); if(!i){ notify('Scadența asta nu mai e în listă. Apasă Reîncarcă și încearcă din nou.',6000); return; } const d=drafts[key]||(drafts[key]={amount:i.amount,account:accObj(i.account)?accObj(i.account).id:'',toAccount:accObj(i.toAccount)?i.toAccount:'',toAmount:i.toAmount===''||i.toAmount==null?'':i.toAmount,date:i.entryDate||i.date});
     const amount=Number(String(d.amount).replace(',','.')), acc=accObj(d.account);
     const err=!(amount>0)?'Suma trebuie să fie mai mare decât 0.':!acc?'Alege contul.':((i.type==='transfer'||i.type==='investitie')&&(!d.toAccount||d.toAccount===d.account))?'Alege un cont destinație diferit.':!/^\d{4}-\d\d-\d\d$/.test(d.date)?'Alege data.':'';
     if(err){cardErrors[key]=err;refresh();return;}
@@ -172,7 +172,7 @@ export function createRecurrenceView({ context, refresh, notify }) {
       const res=await session.save(payload);
       if(res.status==='rejected'||res.status==='unconfirmed'){cardErrors[key]=res.message;}
       else{done.add(key);delete sessions[key];if(i.state==='early'){early=null;selected='';delete drafts[key];}notify(res.status==='confirmed'?'Înregistrat.':'Salvat. Se trimite în fundal.',3200);}
-    } catch(e){cardErrors[key]=e.message;}
+    } catch(e){cardErrors[key]=e.message;notify('Nu s-a înregistrat: '+e.message,8000);}
     finally{busy=false;pendingCount=pendingItems().length;refresh();if(i.state==='early'&&!early)load();}
   }
   // Card drafts are filled once from the item and would otherwise keep showing the old amount after the rule changes.
@@ -215,7 +215,7 @@ export function createRecurrenceView({ context, refresh, notify }) {
     root.querySelectorAll('[data-rr-open]').forEach(b=>b.onclick=()=>{error='';selected=b.dataset.rrOpen;editing=false;refresh();});
     root.querySelectorAll('[data-rr-edit]').forEach(b=>b.onclick=()=>{error='';selected=b.dataset.rrEdit;draft={...rule()};editing=true;refresh();});
     root.querySelectorAll('[data-rr-post]').forEach(b=>b.onclick=()=>post(b.dataset.rrPost));
-    root.querySelectorAll('[data-rr-skip]').forEach(b=>b.onclick=()=>{const i=(data.review||[]).find(x=>x.key===b.dataset.rrSkip);if(!i||!confirm(`Omiți scadența ${fmtDate(i.date)} pentru ${i.name}? Nu se înregistrează nimic.`))return;perform(async()=>{setData((await request(skipRecurrenceOccurrence,i.ruleId,i.date)).recurrenceState);});});
+    root.querySelectorAll('[data-rr-skip]').forEach(b=>b.onclick=()=>{const i=findItem(b.dataset.rrSkip);if(!i){notify('Scadența asta nu mai e în listă. Apasă Reîncarcă și încearcă din nou.',6000);return;}if(!confirm(`Omiți scadența ${fmtDate(i.date)} pentru ${i.name}? Nu se înregistrează nimic.`))return;perform(async()=>{setData((await request(skipRecurrenceOccurrence,i.ruleId,i.date)).recurrenceState);notify('Scadența a fost omisă. Recurența rămâne activă.',4000);});});
     root.querySelectorAll('[data-f]').forEach(el=>{const h=()=>{const d=drafts[el.dataset.k];if(!d)return;d[el.dataset.f]=el.value;if(el.dataset.f==='account'){const c=root.querySelector(`[data-cur="${CSS.escape(el.dataset.k)}"]`);if(c)c.textContent=accObj(el.value)?.currency||'';}};el.oninput=h;el.onchange=h;});
     on('#rr-toggle',()=>perform(async()=>{const r=rule();setData((await request(saveRecurrence,{...r,status:r.status==='active'?'paused':'active'},r.revision)).recurrenceState);}));
     const f=root.querySelector('#rr-form');if(!f)return;
