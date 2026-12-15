@@ -1239,6 +1239,7 @@ button, input, select, textarea {
 .hero-current-amount { display:block; font-weight:800; font-size:clamp(.82rem,3vw,1.55rem); line-height:1.2; overflow-wrap:break-word; }
 .hero-current .hero-label { font-size:.75rem; }
 .hero-current .hero-caption { font-size:.66rem; }
+.hero-current .hero-caption .hero-cur-part { white-space:nowrap; }
 @media(max-width:360px) { .hero-overview { grid-template-columns:minmax(0,3fr) minmax(72px,1fr); gap:10px; } .hero-current {padding-left:9px;} }
 
 .account-group-title {font-size:.95rem; margin:20px 0 10px;}
