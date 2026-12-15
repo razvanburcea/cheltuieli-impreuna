@@ -8,7 +8,7 @@ import { matchOccurrences, knownAmount } from './recurrence-match.js';
 //   amount <= 1 (0 = unknown) is a placeholder; other amounts are shown as 'reper' (reference, not a verified debt), shown as "sumă de confirmat".
 //   note: multiline text; every https://tasks.google.com/... link in it becomes a "Deschide în Tasks" button.
 const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const TZ = 'Europe/Brussels';
+const say = (msg, ms = 6000) => { try { const c = document.querySelector('#toast-container'); if (c) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; c.appendChild(t); setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .25s'; setTimeout(() => t.remove(), 260); }, ms); return; } } catch (_) {} try { alert(msg); } catch (_) {} }; const TZ = 'Europe/Brussels';
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: TZ }).format(new Date());
 const dayNum = s => Math.round(Date.parse(s + 'T12:00:00Z') / 86400000);
 const fmtDate = s => new Intl.DateTimeFormat('ro-RO', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(s + 'T12:00:00Z'));
@@ -258,9 +258,9 @@ installManualBills();
 
 // A bill tap prepares a transaction only. Tasks and bill dates are never mutated here.
 function openBillEntry(id, editing=false) {
-  const b=(store.state.bills||[]).find(x=>x.id===id); if(!b)return;
+  const b=(store.state.bills||[]).find(x=>x.id===id); if(!b){say('Factura nu mai există în copia locală. Apasă Reîncarcă pe ecranul Recurențe.');return;}
   const mm=meta(b);
-  if(!editing && billOccurrenceState(b,store.state)!=='open')return;
+  if(!editing && billOccurrenceState(b,store.state)!=='open'){say('Scadența asta e deja închisă. Deschide Închise recent ca să vezi de ce; nu se introduce a doua oară.');return;}
   if(mm.m.ruleId&&!editing){const ruleButton=[...document.querySelectorAll('[data-rr-open]')].find(x=>x.dataset.rrOpen===mm.m.ruleId);if(ruleButton){ruleButton.click();return;}}
   const defaults=mm.m.entryDefaults||{};
   const occurrence=mm.m.reminderDue||b.due, source='bill-review-v1:'+b.id+'@'+occurrence;
@@ -285,8 +285,8 @@ function openBillEntry(id, editing=false) {
   form.elements.type.onchange=()=>{el.querySelector('[data-mb-destination]').hidden=!['transfer','investitie'].includes(form.elements.type.value);};
   form.elements.type.onchange();
 const done=msg=>{const t=document.createElement('div');t.setAttribute('role','status');t.textContent=msg;t.style.cssText='position:fixed;left:50%;bottom:84px;transform:translateX(-50%);max-width:90vw;padding:12px 16px;border-radius:12px;background:#111827;color:#fff;font-size:14px;z-index:2147483647;box-shadow:0 4px 16px rgba(0,0,0,.3)';document.body.append(t);setTimeout(()=>t.remove(),4500);try{el.close();}catch{}el.remove();};
-  form.onsubmit=async e=>{e.preventDefault();if(busy)return;if(!editing&&known()&&!session){status.textContent='Scadență deja înregistrată sau în așteptare.';submit.disabled=true;return;}
-    const a=accounts.find(x=>x.id===form.elements.account.value);if(!a)return;
+  form.onsubmit=async e=>{e.preventDefault();if(busy)return;if(!editing&&known()&&!session){status.textContent='Scadență deja înregistrată sau în așteptare.';say('Scadența are deja o înregistrare sau o cerere în așteptare. Verifică în Cheltuieli, fără să o introduci din nou.',9000);submit.disabled=true;return;}
+    const a=accounts.find(x=>x.id===form.elements.account.value);if(!a){status.textContent='Alege contul din care s-a plătit.';say('Alege contul din care s-a plătit.');return;}
     const type=form.elements.type.value,isTransfer=['transfer','investitie'].includes(type),dst=accounts.find(x=>x.id===form.elements.toAccount.value),received=Number(form.elements.toAmount.value);if(isTransfer&&(!dst||dst.id===a.id||!(received>0))){status.textContent='Alege un cont destinație diferit și suma primită din extras. Nu estimăm conversia.';return;}
     busy=true;submit.disabled=true;form.querySelectorAll('[data-mb-cancel]').forEach(x=>x.disabled=true);status.textContent='Se păstrează aceeași cerere, fără dublare…';
     try{if(editing){const {saveBillDefaults}=await import('./sheets-api.js');const connection=store.state.connection;const result=await saveBillDefaults(connection.webAppUrl,connection.pin,b.id,{type,amount:Number(form.elements.amount.value),account:a.id,category:form.elements.category.value,description:form.elements.description.value,method:form.elements.method.value,toAccount:isTransfer?dst.id:'',toAmount:isTransfer?received:null},b.note||'');store.state.bills=result.bills;store.persist();busy=false;done('Recurența a fost salvată. Nu s-a înregistrat nicio tranzacție.');return;}session=session||(await import('./transaction-save.js')).createTransactionSaveSession(store,{requestId});
@@ -294,7 +294,7 @@ const done=msg=>{const t=document.createElement('div');t.setAttribute('role','st
       status.textContent=['confirmed','local','pending'].includes(result.status)?(result.status==='confirmed'?'Înregistrat. Taskul și data facturii au rămas neschimbate.':result.status==='pending'?'Păstrat pe dispozitiv, se trimite în fundal. Nu introduce din nou.':'Salvat pe acest dispozitiv.'):(result.message||'Salvare neconfirmată. Verifică sincronizarea, fără o cerere nouă.');
       if(['confirmed','local','pending'].includes(result.status)){busy=false;done(result.status==='confirmed'?'Înregistrat. Taskul și data facturii au rămas neschimbate.':result.status==='pending'?'Păstrat pe dispozitiv, se trimite în fundal. Nu introduce din nou.':'Salvat pe acest dispozitiv.');return;}
       form.querySelectorAll('input,select').forEach(x=>x.disabled=true);
-    }catch(err){status.textContent=err.message;submit.disabled=false;form.querySelectorAll('[data-mb-cancel]').forEach(x=>x.disabled=false);}finally{busy=false;}
+    }catch(err){status.textContent=err.message;say('Nu s-a salvat: '+err.message,9000);submit.disabled=false;form.querySelectorAll('[data-mb-cancel]').forEach(x=>x.disabled=false);}finally{busy=false;}
   };
 }
 
@@ -307,9 +307,9 @@ async function markBill(id, state, ref) {
   try {
     const { saveBillOccurrenceState } = await import('./sheets-api.js');
     const res = await saveBillOccurrenceState(c.webAppUrl, c.pin, b.id, billOccurrence(b).date, state, ref || '', b.note || '');
-    if (Array.isArray(res.bills)) { store.state.bills = res.bills; store.emit(); }
+    if (Array.isArray(res.bills)) { store.state.bills = res.bills; store.emit(); say(state === 'skipped' ? 'Scadența a fost omisă luna asta. Recurența rămâne activă.' : state === 'verified' ? 'Scadența a fost marcată verificată, fără sumă.' : 'Scadența a fost legată de rândul ales.'); } else say('Serverul nu a trimis lista actualizată. Reîncarcă înainte de a continua.');
   } catch (e) {
-    alert('Nu s-a putut salva starea scadenței: ' + e.message);
+    say('Nu s-a putut salva starea scadenței: ' + e.message, 9000);
   }
 }
 document.addEventListener('click', async e => {
